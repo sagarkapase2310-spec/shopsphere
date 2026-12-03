@@ -72,6 +72,28 @@ public static class ServiceExtensions
         return services;
     }
 
+    // The rules to check a JWT. Used by the API and by the Hangfire dashboard login check.
+    public static TokenValidationParameters CreateTokenValidationParameters(JwtSettings jwtSettings)
+    {
+        return new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtSettings.Issuer,
+
+            ValidateAudience = true,
+            ValidAudience = jwtSettings.Audience,
+
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
+
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero,   // token expires exactly on time
+
+            NameClaimType = "name",
+            RoleClaimType = "role"       // so [Authorize(Roles = ...)] and policies read our "role" claim
+        };
+    }
+
     public static IServiceCollection AddJwtAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
         var jwtSettings = configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>() ?? new JwtSettings();
@@ -88,23 +110,7 @@ public static class ServiceExtensions
                 // Keep claim names as they are in the token ("sub", "role"...).
                 options.MapInboundClaims = false;
 
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    ValidateIssuer = true,
-                    ValidIssuer = jwtSettings.Issuer,
-
-                    ValidateAudience = true,
-                    ValidAudience = jwtSettings.Audience,
-
-                    ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
-
-                    ValidateLifetime = true,
-                    ClockSkew = TimeSpan.Zero,   // token expires exactly on time
-
-                    NameClaimType = "name",
-                    RoleClaimType = "role"       // so [Authorize(Roles = ...)] and policies read our "role" claim
-                };
+                options.TokenValidationParameters = CreateTokenValidationParameters(jwtSettings);
             });
 
         // ---------- Authorization: "what are you allowed to do?" ----------

@@ -11,6 +11,9 @@ export const ALL_ROLES = [ROLES.SuperAdmin, ROLES.Admin, ROLES.SupportAgent, ROL
 // Roles that can open the admin area.
 export const STAFF_ROLES = [ROLES.SuperAdmin, ROLES.Admin, ROLES.SupportAgent];
 
+// Roles that can manage products and categories (same as the backend "AdminOnly" policy).
+export const ADMIN_ROLES = [ROLES.SuperAdmin, ROLES.Admin];
+
 export interface UserProfile {
   id: number;
   email: string;

@@ -5,16 +5,19 @@ using ShopSphere.Application.DTOs.Users;
 using ShopSphere.Application.Interfaces;
 using ShopSphere.Domain.Common;
 using ShopSphere.Infrastructure.Identity;
+using ShopSphere.Infrastructure.Persistence;
 
 namespace ShopSphere.Infrastructure.Services;
 
 public class UserService : IUserService
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly AppDbContext _dbContext;
 
-    public UserService(UserManager<ApplicationUser> userManager)
+    public UserService(UserManager<ApplicationUser> userManager, AppDbContext dbContext)
     {
         _userManager = userManager;
+        _dbContext = dbContext;
     }
 
     public async Task<ServiceResult<UserProfileDto>> GetProfileAsync(int userId)
@@ -66,19 +69,55 @@ public class UserService : IUserService
         return ServiceResult.Success();
     }
 
-    public async Task<List<UserProfileDto>> GetAllUsersAsync()
+    public async Task<PagedResult<UserProfileDto>> GetAllUsersAsync(string? search, int page, int pageSize)
     {
-        var users = await _userManager.Users
-            .OrderBy(u => u.Id)
-            .ToListAsync();
+        if (page < 1) page = 1;
+        if (pageSize < 1 || pageSize > 50) pageSize = 20;
 
-        var list = new List<UserProfileDto>();
-        foreach (var user in users)
+        var query = _dbContext.Users.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
         {
-            list.Add(await ToDtoAsync(user));
+            string text = search.Trim();
+            query = query.Where(u => u.Email!.Contains(text) || u.FirstName.Contains(text) || u.LastName.Contains(text));
         }
 
-        return list;
+        int totalCount = await query.CountAsync();
+
+        var users = await query
+            .OrderBy(u => u.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        // Phase 9: get the roles of ALL users on this page with ONE query.
+        // Before: one extra query PER user (the "N+1 query" problem: 20 users = 21 queries).
+        var userIds = users.Select(u => u.Id).ToList();
+        var userRoles = await (
+            from userRole in _dbContext.UserRoles
+            join role in _dbContext.Roles on userRole.RoleId equals role.Id
+            where userIds.Contains(userRole.UserId)
+            select new { userRole.UserId, RoleName = role.Name! })
+            .ToListAsync();
+
+        var items = users.Select(u => new UserProfileDto
+        {
+            Id = u.Id,
+            Email = u.Email ?? string.Empty,
+            FirstName = u.FirstName,
+            LastName = u.LastName,
+            PhoneNumber = u.PhoneNumber,
+            Roles = userRoles.Where(r => r.UserId == u.Id).Select(r => r.RoleName).ToList()
+        }).ToList();
+
+        return new PagedResult<UserProfileDto>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+        };
     }
 
     // A user has only ONE role in this project. So: remove old roles, add the new one.

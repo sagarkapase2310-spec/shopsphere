@@ -20,25 +20,38 @@
 
 > Update this section after every finished step. A new session should read this first.
 
-**Current phase:** Phase 1 – Authentication
-**Current step:** Phase 1 code done by Claude – user to run and debug it. Next: user sets up GitHub, then CI/CD and deployment (Claude guides only)
-**Last updated:** 2026-12-01
+**Current phase:** Microservices migration – M0 (setup)
+**Current step:** Waiting for user: install Docker Desktop, commit Phases 2–10 on `main`, create branch `microservices`. Then Claude writes M0. (Phase 10 code done – user testing.) Next: Phase 11 (Docker, CI/CD, Azure) is done by the user, Claude only guides. CI/CD and deployment: user does it alone (Claude guides only when asked)
+**Last updated:** 2026-12-02
 
 | Phase | Status |
 |---|---|
 | Phase 0 – Foundation | ✅ Done |
 | Phase 1 – Authentication | 🟢 Code done – user testing |
-| Phase 2 – Products and Categories | ⬜ Not started |
-| Phase 3 – Shopping Cart | ⬜ Not started |
-| Phase 4 – Checkout and Orders | ⬜ Not started |
-| Phase 5 – Payments | ⬜ Not started |
-| Phase 6 – Inventory | ⬜ Not started |
-| Phase 7 – Notifications | ⬜ Not started |
-| Phase 8 – Dashboard and Reports | ⬜ Not started |
-| Phase 9 – Performance | ⬜ Not started |
-| Phase 10 – Testing | ⬜ Not started |
+| Phase 2 – Products and Categories | 🟢 Code done – user testing |
+| Phase 3 – Shopping Cart | 🟢 Code done – user testing |
+| Phase 4 – Checkout and Orders | 🟢 Code done – user testing |
+| Phase 5 – Payments | 🟢 Code done – user testing |
+| Phase 6 – Inventory | 🟢 Code done – user testing |
+| Phase 7 – Notifications | 🟢 Code done – user testing |
+| Phase 8 – Dashboard and Reports | 🟢 Code done – user testing |
+| Phase 9 – Performance | 🟢 Code done – user testing |
+| Phase 10 – Testing | 🟢 Code done – user testing |
 | Phase 11 – Docker and Azure | ⬜ Not started |
 | Phase 12 – Documentation | ⬜ Not started |
+
+**Microservices + RabbitMQ migration (added 2026-12-02, branch `microservices`)**
+
+Decisions: RabbitMQ in **Docker Desktop**; library **RabbitMQ.Client** (official, simple code, no MassTransit); work on branch `microservices`, monolith stays on `main`. Strangler Fig: move one piece at a time, app keeps working after every phase.
+
+| Phase | What | Status |
+|---|---|---|
+| M0 – Setup | RabbitMQ in Docker, `ShopSphere.Contracts` (event classes), API Gateway (one URL for React) | ⬜ Not started |
+| M1 – Notification Service | Monolith publishes events, new service sends emails; retry + dead-letter queue | ⬜ Not started |
+| M2 – Identity Service | Login/JWT/users move out, own DB; others only validate token | ⬜ Not started |
+| M3 – Catalog Service | Products, categories, stock, own DB | ⬜ Not started |
+| M4 – Order Service + Saga | Cart/orders; OrderPlaced → StockReserved → Payment → Confirmed, or undo | ⬜ Not started |
+| M5 – Payment Service | Payments + webhook, outbox pattern; remove old monolith | ⬜ Not started |
 
 **Done log**
 
@@ -55,6 +68,24 @@
 | 2026-12-01 | Phase 0 frontend: React Router, axios `apiClient`, Button/Input/Loader/ErrorMessage, CustomerLayout + AdminLayout, `.env` with `VITE_API_BASE_URL`, Home page shows API health – build OK |
 | 2026-12-01 | Phase 1 backend: ASP.NET Core Identity (int keys, tables Users/Roles/UserRoles/...), JWT access token (15 min), refresh token (7 days, SHA-256 hash in `RefreshTokens` table, HttpOnly SameSite=Strict cookie on `/api/auth`), rotation + revoke, forgot/reset password (link written to log by `LogEmailService`), password rules, policies SuperAdminOnly/AdminOnly/StaffOnly/CustomerOnly, `/api/users/me` (GET/PUT/password), `/api/admin/ping`, `/api/admin/users` + role change (SuperAdmin), seeding of 4 roles + superadmin/admin users. Migration `AddIdentityAndRefreshTokens` applied. All endpoints tested with curl (401/403, rotation reuse = 401, reset token single use) |
 | 2026-12-01 | Phase 1 frontend: AuthProvider (access token in memory, silent refresh on page load), axios interceptors (Bearer header, auto refresh on 401, one shared refresh call), ProtectedRoute with roles, Login/Register/Forgot/Reset/Profile pages, Admin Users page (SuperAdmin), Access denied page. Build OK |
+| 2026-12-02 | Secrets moved to .NET user-secrets (connection string, JWT key, seed passwords). New JWT key made. Git repo created, first commit `98ca6a0` pushed to https://github.com/sagarkapase2310-spec/shopsphere (branch `main`) |
+| 2026-12-02 | Phase 2 backend: entities Category (self parent, 2 levels), Product (unique SKU, decimal(18,2), soft delete with global query filter), ProductImage. FluentValidation validators (ProductRequest, CategoryRequest). `IFileStorageService` + `LocalFileStorageService` (wwwroot/uploads, jpg/png/webp, max 2 MB). Cache via `IDistributedCache` (Redis if `ConnectionStrings:Redis` is set, else memory) for product details + active categories. Endpoints: public `GET /api/products` (search, category incl. subcategories, min/max price, sort, pages) + `GET /api/products/{id}` + `GET /api/categories`; admin `/api/products/manage`, POST/PUT/DELETE products, image upload/delete/set main, POST/PUT categories, `/api/categories/manage`. Dev sample data seeded (6 categories, 9 products, 1 inactive). Migration `AddCatalog` applied. All tested with curl |
+| 2026-12-02 | Phase 2 frontend: product list as home page (filters in URL, pagination), product details with image gallery, admin Products list, Add/Edit product form with image upload, admin Categories page, health check moved to admin dashboard. Build + lint clean |
+| 2026-12-02 | Working style: user asked for simpler, beginner-level code from Phase 3 on (DataAnnotations, plain services, no caching tricks) |
+| 2026-12-02 | Phase 3 backend: `Product.StockQuantity` added, tables Carts (one per user) + CartItems (no price stored). `CartService` recalculates everything from the DB: subtotal, 5% discount from ₹10,000, shipping ₹49 below ₹999, unavailable items (inactive / not enough stock) not counted. Rules: qty 1–10, max 10 per product, qty ≤ stock, active products only. `/api/cart` (GET, DELETE), `/api/cart/items` (POST, PUT, DELETE) – CustomerOnly. Migration `AddCartAndStock` applied, sample stock set. All tested with curl (fake price ignored, 400/403/401/404 checks) |
+| 2026-12-02 | Phase 3 frontend: Cart page (+/- qty, remove, empty, totals from backend), Add to cart on product page, stock shown, Stock field in admin product form + column, Cart link for customers. Build + lint clean |
+| 2026-12-02 | Phase 4 backend: tables Addresses, Orders (status as text, unique OrderNumber `SS-yyyyMMdd-000001`, unique (UserId, IdempotencyKey)), OrderItems (name/SKU/price snapshot, no FK to Product), OrderStatusHistory. `OrderStatusRules` (allowed changes). `OrderService.PlaceOrderAsync`: idempotency check → cart from CartService → addresses → ONE transaction (atomic stock decrease with `ExecuteUpdate ... WHERE StockQuantity >= qty`, order + items + history, empty cart). Cancel / PaymentFailed give stock back. Endpoints `/api/addresses` (Customer), `/api/orders` POST/GET (Customer), `/api/orders/{id}` (owner or staff), `/api/orders/{id}/cancel` (owner Pending/Confirmed, or Admin), `/api/orders/manage` + `/api/orders/{id}/status` (Staff). Migration `AddOrders` applied. Tested: double submit with same key at the same moment = 1 order, last-item race = only 1 order, price snapshot, invalid status change rejected, cancel returns stock |
+| 2026-12-02 | Phase 4 frontend: Checkout page (choose/add/delete address, billing same or other, Idempotency-Key per checkout), My orders, Order details with tracking timeline + cancel, Admin Orders list (status filter, search, pages) + Admin order page with allowed next statuses. Build + lint clean |
+| 2026-12-02 | Phase 5 backend: tables Payments (method/status as text, GatewayOrderId unique, no card data) + PaymentEvents (unique EventId). `IPaymentGateway` with `TestPaymentGateway` (in-memory singleton, works like Razorpay test mode). `PaymentService`: initiate (COD → order Confirmed; Online → gateway order id), webhook with HMAC-SHA256 `X-Signature` check (secret `PaymentSettings:WebhookSecret` in user-secrets), duplicate events ignored, amount check (mismatch → Failed, needs manual check), verify with gateway (reconciliation), refund (Online + Succeeded + order Cancelled/Returned; Returned → Refunded). COD payment becomes Succeeded when the order is Delivered. Endpoints `/api/payments/initiate`, `/order/{id}`, `/webhook` (anonymous, signed), `/test-gateway/complete` (Development only), `/{id}/verify` (Staff), `/{id}/refund` (Admin). Migration `AddPayments` applied. All tested with curl (no/wrong signature = 401, same event 4× = 1 row) |
+| 2026-12-02 | Phase 5 frontend: payment choice on the order page (Pay online / Cash on Delivery), Test Bank page (Pay / Fail), result read from backend, payments table for customer and admin, admin Check with gateway + Refund buttons. Build + lint clean |
+| 2026-12-02 | Phase 6 backend: table InventoryTransactions (type, +/- change, stock after, order id, note, user), Product.LowStockThreshold (default 5) + Product.RowVersion (optimistic concurrency on product edit), Order.ReservationExpiresAt (30 min). `InventoryService` = only place stock changes (atomic `ExecuteUpdate ... WHERE StockQuantity >= qty`, history row for every change, low-stock log warning). OrderService uses it for order placed / released. Stock removed from product edit (only on create; then Inventory → Adjust). `ReservationExpiryJob` (BackgroundService, every minute) cancels unpaid Pending orders after expiry and gives stock back. Endpoints `/api/inventory` (list, lowStockOnly), `/report`, `/{id}/history`, `/{id}/adjust`, `/{id}/threshold` (AdminOnly). Migration `AddInventory` applied; existing products got a starting history row and limit 5. Automated tests in `tests/ShopSphere.IntegrationTests` (real SQL Server, DB `ShopSphereDb_Tests`, skipped if no connection): 10 units + two buyers of 7 at the same time = exactly one succeeds, stock 3, 2 history rows; stock cannot go below 0; adjustment writes history — 3/3 passed. API tested: RowVersion conflict message, expiry job cancelled an order, stock = sum of history for all products |
+| 2026-12-02 | Phase 6 frontend: admin Inventory page (report cards, low-stock filter, Adjust form), Stock history page (+ low stock limit), product form shows stock read-only on edit and sends RowVersion, dashboard low-stock alert. Build + lint clean |
+| 2026-12-02 | Phase 7 backend: Hangfire 1.8.25 (SQL Server storage, schema `HangFire`, worker inside the API). Table Notifications (type, to, subject, body, status, attempts, last error, sent at) + Cart.LastReminderSentAt. `NotificationService` saves the row and enqueues `NotificationJob.SendAsync` (retry 3x after 10/30/60 s, idempotent). `IEmailService`: `LogEmailService` (default; `EmailSettings:TestFailPrefix`="fail" in Development makes fail@... emails fail for retry tests) or `SmtpEmailService` when `EmailSettings:SmtpHost` is set. Emails: order placed / confirmed (payment or COD) / shipped / delivered / cancelled, password reset (now queued), low-stock alert to `EmailSettings:AdminAlertEmail` (only when the limit is crossed), abandoned cart (24 h, once). Recurring jobs: `cancel-expired-orders` (every minute, replaces the Phase 6 BackgroundService) and `abandoned-cart-reminders` (hourly). Dashboard `/hangfire` admin-only via `POST /api/admin/hangfire-access` (JWT copied into a 15-min HttpOnly cookie for /hangfire, checked by `HangfireDashboardAuthFilter`). Admin API `/api/admin/notifications` + `/{id}/resend`. Migration `AddNotifications` applied. Tested: order API 0.7 s and email sent in background, all order emails, fail@test.com retried (attempts 1→2→3), low-stock email, dashboard 401 without cookie / 403 for customer / 200 for admin, abandoned-cart email sent once |
+| 2026-12-02 | Phase 7 frontend: admin Notifications page (status filter, email body, last error, Resend, Open job dashboard button). Build + lint clean |
+| 2026-12-02 | Phase 8 backend: `ReportService` (all numbers by SQL GROUP BY/SUM/COUNT). `GET /api/admin/dashboard`: revenue, total/pending/delivered/cancelled orders, customers (Customer role), top 5 best sellers, low-stock products, last 12 months (empty months filled with 0). `GET /api/admin/reports/{type}` with `from`/`to` (default last 30 days) and `groupBy` day/month for sales: sales, products, customers, inventory (today), order-status — one shape (title, typed columns, rows). `GET /api/admin/reports/{type}/export` = CSV (UTF-8 BOM for Excel, quotes escaped, formula-injection guard). AdminOnly. No migration. Tested: dashboard numbers equal direct SQL, all 5 reports, empty date range, bad range/type messages, CSV download, customer 403 |
+| 2026-12-02 | Phase 8 frontend: dashboard with stat cards, monthly sales bar chart (plain HTML/CSS, hover tooltip, "Show as table"), best sellers, low stock; Reports page (type, dates, day/month, totals row, Export CSV via blob download). Build + lint clean |
+| 2026-12-02 | Phase 9: product list cache (`CatalogCache` version key, 60 s, bumped on product/category/stock change), dashboard + sales report queries rewritten, covering indexes (Orders (Status, CreatedAt) INCLUDE Total/Discount, Orders CreatedAt, OrderItems OrderId INCLUDE product columns) — migration `AddPerformanceIndexes`, Brotli/Gzip response compression, rate limiting (global 600/min per IP, `auth` policy 10/min on login/register/forgot/reset, webhook excluded, 429 JSON), paging for `GET /api/orders` and `GET /api/admin/users` (+ search; N+1 roles query removed), AsNoTracking. React: My orders + Users pages paged. Perf tool `tools/perf/` (measure.py, seed-perf-data.sql, README). Before/after table filled in section Phase 9. Tested: price change shows in cached list at once, 11th login in a minute = 429, webhook never 429, compression `br`, integration tests 3/3 |
+| 2026-12-02 | Phase 10: unit tests (xUnit + Moq + SQLite in-memory via `TestDb`/`SqliteAppDbContext`): validators, order status rules, Product/Cart/Inventory/Order/Payment services — 47 passing in ~5 s. Integration tests: `ApiFixture` = `WebApplicationFactory<Program>` on DB `ShopSphereDb_ApiTests` (settings via env vars, rate limits raised), Auth/Product/Order+Payment API tests + existing concurrency tests — 15 passing, stable over 3 runs. `public partial class Program` added. `SHOPSPHERE_TEST_DB` now takes `{db}`. Frontend: Vitest 5.1.2 + React Testing Library + jsdom, `npm test` — 24 passing (format, getErrorMessage, Pagination, StatusBadge, ProtectedRoute, LoginPage). Build + lint clean. `TESTING.md` added |
 
 **Decisions**
 
@@ -65,6 +96,17 @@
 - Phase 1 keeps the code simple: plain service classes (`IAuthService`, `IUserService`) instead of MediatR, and DataAnnotations instead of FluentValidation. MediatR/FluentValidation can be added later if wanted.
 - Each user has one role. New sign-ups get `Customer`. Dev seed logins: superadmin@shopsphere.com and admin@shopsphere.com (passwords are in user-secrets, not in Git).
 - Logout works without a valid access token (it only needs the refresh cookie).
+- Phase 2: product LIST caching is moved to Phase 9 (so we can measure before/after). Phase 2 caches only product details and the active category list.
+- Phase 2: Redis is optional for now. Without `ConnectionStrings:Redis` the app uses an in-memory cache (same `IDistributedCache` code).
+- Phase 2: categories have no delete; use Inactive instead. DTO mapping is done by hand (no AutoMapper), to keep it simple.
+- Phase 3: stock is a simple `StockQuantity` column on Product for now. Phase 6 (Inventory) will add reservations and stock history. Discount/shipping rules are fixed constants in `CartService`.
+- Phase 4: new orders stay `Pending` until payment (Phase 5 will confirm them automatically). Stock is taken when the order is placed and given back on Cancelled / PaymentFailed. Support agents can change order status but cannot cancel; Admins can cancel at any allowed step.
+- Phase 5: a built-in test gateway is used instead of a real Razorpay/Stripe account (no API keys needed). To use Razorpay later: write `RazorpayGateway : IPaymentGateway` and change one line in Infrastructure `DependencyInjection.cs`. A failed online payment keeps the order `Pending` so the customer can try again.
+- Phase 6: reservation = the stock taken by a `Pending` order, with `Order.ReservationExpiresAt` (30 min). No separate StockReservations table, to keep it simple. A simple `BackgroundService` runs the expiry job now; Phase 7 can move it to Hangfire. Product RowVersion also changes when stock changes, so an admin editing a product while an order happens gets "please reload".
+- Phase 7: emails are written to the log until real SMTP settings are added (Gmail/Mailtrap) — no code change needed. Notifications are queued only AFTER the main data is committed, so an email is never sent for an order that was rolled back.
+- Phase 8: revenue = orders in Confirmed, Processing, Shipped, Delivered (not Pending/Cancelled/PaymentFailed/Returned/Refunded). Order revenue includes shipping, product revenue does not (so they can differ by the shipping fees). Report dates are UTC. Export is CSV (opens in Excel), not .xlsx.
+- Phase 9: Redis is not installed yet, so the cache runs in memory; set `ConnectionStrings:Redis` (Phase 11 with Docker) to switch with no code change. Rate limits are per IP address and configurable in `RateLimitSettings`. A separate DB `ShopSphereDb_Perf` exists on the local SQL Server only for performance tests (safe to delete).
+- Phase 10: service "unit" tests use a real (SQLite in-memory) database instead of mocking DbContext — simpler and closer to reality. SQLite cannot sort/sum `decimal` in SQL, so list/report queries are covered by the SQL Server integration tests instead.
 
 ---
 
@@ -609,9 +651,21 @@ Confirmation email sent
 
 **Rule:** Measure performance **before and after** each change and record the results.
 
-| Change | Before | After | Notes |
+Measured 2026-12-02 on `ShopSphereDb_Perf` (20,009 products, 50,000 orders), 30 calls each, average ms (p95 in brackets).
+Tool: `tools/perf/measure.py` (see `tools/perf/README.md`).
+
+| Endpoint | Before | After | Change that helped |
 |---|---|---|---|
-| _example: product list cached_ | _— ms_ | _— ms_ | |
+| Product search "Phone" sorted by price | 229 ms (304) | 15 ms (29) | Product list cache (60 s, version key). `LIKE '%Phone%'` cannot use an index, so caching is the fix |
+| Product list, home page 1 | 18 ms (20) | 15 ms (31) | Cache |
+| Product list, price filter | 25 ms (27) | 12 ms (22) | Cache |
+| Product list, 50 items | 23 ms / 8,928 B | 15 ms / 1,122 B sent | Cache + Brotli compression (-87% bytes) |
+| Admin dashboard | 466 ms (477) | 270 ms (333) | 1 GROUP BY Status query instead of 5 COUNT/SUM scans + covering index (Status, CreatedAt) INCLUDE (Total, Discount) |
+| Sales report by month (1 year) | 752 ms (804) | 183 ms (221) | Removed the sub-query per order (items counted in a 2nd GROUP BY) + CreatedAt index |
+| Product performance report (1 year) | 410 ms / 853 KB | 358 ms / 118 KB sent | Covering index on OrderItems + compression (-86% bytes) |
+| Orders list, status Pending | 18 ms | 23 ms | No real change: SQL takes 4 ms; ~5 ms is the extra middleware (rate limiter, compression check). Noted honestly |
+
+Other Phase 9 changes (not timed): N+1 query removed in admin users list (1 query for all roles instead of 1 per user), pagination for My orders and admin users, `AsNoTracking` on remaining read-only queries, rate limiting (429).
 
 ---
 
@@ -632,19 +686,21 @@ Confirmation email sent
 
 **Important test scenarios**
 
-| # | Scenario | Type |
-|---|---|---|
-| 1 | Valid and invalid login | Integration |
-| 2 | Unauthorized API access | Integration |
-| 3 | Product creation | Unit + Integration |
-| 4 | Invalid product data | Unit |
-| 5 | Cart quantity updates | Unit |
-| 6 | Not enough inventory | Unit |
-| 7 | Duplicate order requests | Integration |
-| 8 | Payment failure | Unit |
-| 9 | Duplicate payment webhook | Integration |
-| 10 | Order cancellation | Unit + Integration |
-| 11 | Concurrent stock updates | Integration |
+| # | Scenario | Type | Where (all passing 2026-12-02) |
+|---|---|---|---|
+| 1 | Valid and invalid login | Integration | `Api/AuthApiTests` |
+| 2 | Unauthorized API access | Integration | `Api/AuthApiTests` (401 no token, 403 customer → admin API) |
+| 3 | Product creation | Unit + Integration | `Services/ProductServiceTests`, `Api/ProductApiTests` |
+| 4 | Invalid product data | Unit | `Validators/ProductRequestValidatorTests` (+ API 400 test) |
+| 5 | Cart quantity updates | Unit | `Services/CartServiceTests` |
+| 6 | Not enough inventory | Unit | `Services/CartServiceTests`, `Services/InventoryServiceTests`, `Services/OrderServiceTests` |
+| 7 | Duplicate order requests | Integration | `Api/OrderAndPaymentApiTests` (same key, 2 requests at once) |
+| 8 | Payment failure | Unit | `Services/PaymentServiceTests` |
+| 9 | Duplicate payment webhook | Integration | `Api/OrderAndPaymentApiTests` (same event 3×) |
+| 10 | Order cancellation | Unit + Integration | `Domain/OrderStatusRulesTests`, `Services/OrderServiceTests`, `Api/OrderAndPaymentApiTests` |
+| 11 | Concurrent stock updates | Integration | `InventoryConcurrencyTests` |
+
+Totals: backend unit 47, backend integration 15, frontend 24 — all green. How to run: `TESTING.md`.
 
 ---
 
@@ -886,7 +942,7 @@ We follow a **phase-by-phase** process. For every phase:
 ### First Milestone – Phase 0
 
 - [x] Install the development tools.
-- [ ] Create the GitHub repository.
+- [x] Create the GitHub repository.
 - [x] Create the ASP.NET Core solution.
 - [x] Set up Clean Architecture projects.
 - [x] Create the React TypeScript app.

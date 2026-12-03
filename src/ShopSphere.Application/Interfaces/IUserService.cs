@@ -12,7 +12,7 @@ public interface IUserService
     Task<ServiceResult> ChangePasswordAsync(int userId, ChangePasswordRequest request);
 
     // ----- Super Admin only -----
-    Task<List<UserProfileDto>> GetAllUsersAsync();
+    Task<PagedResult<UserProfileDto>> GetAllUsersAsync(string? search, int page, int pageSize);
 
     Task<ServiceResult<UserProfileDto>> ChangeRoleAsync(int userId, string role);
 }

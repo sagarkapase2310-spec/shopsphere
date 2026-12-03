@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using ShopSphere.API.Extensions;
 using ShopSphere.Application.DTOs.Auth;
 using ShopSphere.Application.Interfaces;
 
@@ -20,6 +22,7 @@ public class AuthController : ControllerBase
 
     // POST /api/auth/register
     [HttpPost("register")]
+    [EnableRateLimiting(PerformanceExtensions.AuthRateLimitPolicy)]   // max 10 per minute per IP
     public async Task<IActionResult> Register(RegisterRequest request)
     {
         var result = await _authService.RegisterAsync(request);
@@ -33,6 +36,7 @@ public class AuthController : ControllerBase
 
     // POST /api/auth/login
     [HttpPost("login")]
+    [EnableRateLimiting(PerformanceExtensions.AuthRateLimitPolicy)]   // max 10 per minute per IP
     public async Task<IActionResult> Login(LoginRequest request)
     {
         var result = await _authService.LoginAsync(request);
@@ -84,6 +88,7 @@ public class AuthController : ControllerBase
     // POST /api/auth/forgot-password
     // Always returns the same answer, so nobody can find out which emails are registered.
     [HttpPost("forgot-password")]
+    [EnableRateLimiting(PerformanceExtensions.AuthRateLimitPolicy)]   // max 10 per minute per IP
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request)
     {
         await _authService.ForgotPasswordAsync(request);
@@ -92,6 +97,7 @@ public class AuthController : ControllerBase
 
     // POST /api/auth/reset-password
     [HttpPost("reset-password")]
+    [EnableRateLimiting(PerformanceExtensions.AuthRateLimitPolicy)]   // max 10 per minute per IP
     public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
     {
         var result = await _authService.ResetPasswordAsync(request);

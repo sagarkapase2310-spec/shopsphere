@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ShopSphere.Application;
@@ -8,8 +9,9 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
-        // Nothing to register yet.
-        // In Phase 1 we will add MediatR and FluentValidation here.
+        // Finds every FluentValidation validator in this project and registers it.
+        // Then a controller can ask for IValidator<ProductRequest> in its constructor.
+        services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
 
         return services;
     }

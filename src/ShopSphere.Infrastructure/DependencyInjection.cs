@@ -1,8 +1,10 @@
+using Hangfire;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ShopSphere.Application.Interfaces;
+using ShopSphere.Infrastructure.BackgroundJobs;
 using ShopSphere.Infrastructure.Identity;
 using ShopSphere.Infrastructure.Persistence;
 using ShopSphere.Infrastructure.Services;
@@ -53,11 +55,84 @@ public static class DependencyInjection
         services.Configure<DataProtectionTokenProviderOptions>(options =>
             options.TokenLifespan = TimeSpan.FromHours(1));
 
+        // ---------- Cache ----------
+        // If a Redis connection string is set -> use Redis.
+        // If not -> use the server memory (works with no setup, good for now).
+        // Our code only uses IDistributedCache, so it works the same with both.
+        string? redisConnection = configuration.GetConnectionString("Redis");
+        if (!string.IsNullOrWhiteSpace(redisConnection))
+        {
+            services.AddStackExchangeRedisCache(options =>
+            {
+                options.Configuration = redisConnection;
+                options.InstanceName = "ShopSphere:";
+            });
+        }
+        else
+        {
+            services.AddDistributedMemoryCache();
+        }
+
         // ---------- Our services ----------
         services.AddScoped<TokenService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();
-        services.AddScoped<IEmailService, LogEmailService>();
+        services.AddScoped<ICategoryService, CategoryService>();
+        services.AddScoped<IProductService, ProductService>();
+        services.AddScoped<IFileStorageService, LocalFileStorageService>();
+        services.AddScoped<ICartService, CartService>();
+        services.AddScoped<IAddressService, AddressService>();
+        services.AddScoped<IOrderService, OrderService>();
+
+        // ---------- Payments ----------
+        services.Configure<PaymentSettings>(configuration.GetSection(PaymentSettings.SectionName));
+
+        // The test gateway keeps its data in memory, so it must be ONE object for the whole app (singleton).
+        services.AddSingleton<TestPaymentGateway>();
+
+        // Which gateway do we use? Now: the test gateway.
+        // Later for Razorpay: services.AddScoped<IPaymentGateway, RazorpayGateway>();
+        services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<TestPaymentGateway>());
+
+        services.AddScoped<IPaymentService, PaymentService>();
+
+        // ---------- Inventory ----------
+        services.AddScoped<IInventoryService, InventoryService>();
+
+        // ---------- Emails + notifications ----------
+        services.Configure<EmailSettings>(configuration.GetSection(EmailSettings.SectionName));
+
+        // SMTP host set -> send real emails. Not set -> only write emails to the log.
+        string? smtpHost = configuration.GetSection(EmailSettings.SectionName)["SmtpHost"];
+        if (!string.IsNullOrWhiteSpace(smtpHost))
+        {
+            services.AddScoped<IEmailService, SmtpEmailService>();
+        }
+        else
+        {
+            services.AddScoped<IEmailService, LogEmailService>();
+        }
+
+        services.AddScoped<INotificationService, NotificationService>();
+
+        // ---------- Reports ----------
+        services.AddScoped<IReportService, ReportService>();
+
+        // ---------- Hangfire (background jobs, saved in SQL Server) ----------
+        // Hangfire creates its own tables (schema "HangFire") in our database the first time.
+        services.AddHangfire(config => config
+            .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+            .UseSimpleAssemblyNameTypeSerializer()
+            .UseRecommendedSerializerSettings()
+            .UseSqlServerStorage(connectionString));
+
+        // The Hangfire "server" = worker threads inside our API that run the jobs.
+        services.AddHangfireServer();
+
+        // Job classes (Hangfire creates them with dependency injection).
+        services.AddScoped<NotificationJob>();
+        services.AddScoped<ReservationExpiryJob>();
+        services.AddScoped<AbandonedCartJob>();
 
         return services;
     }

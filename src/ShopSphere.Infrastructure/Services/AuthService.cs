@@ -8,6 +8,7 @@ using ShopSphere.Application.DTOs.Users;
 using ShopSphere.Application.Interfaces;
 using ShopSphere.Domain.Common;
 using ShopSphere.Domain.Entities;
+using ShopSphere.Domain.Enums;
 using ShopSphere.Infrastructure.Identity;
 using ShopSphere.Infrastructure.Persistence;
 using ShopSphere.Infrastructure.Settings;
@@ -19,7 +20,7 @@ public class AuthService : IAuthService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly AppDbContext _dbContext;
     private readonly TokenService _tokenService;
-    private readonly IEmailService _emailService;
+    private readonly INotificationService _notificationService;
     private readonly AppUrlSettings _appUrlSettings;
     private readonly ILogger<AuthService> _logger;
 
@@ -27,14 +28,14 @@ public class AuthService : IAuthService
         UserManager<ApplicationUser> userManager,
         AppDbContext dbContext,
         TokenService tokenService,
-        IEmailService emailService,
+        INotificationService notificationService,
         IOptions<AppUrlSettings> appUrlOptions,
         ILogger<AuthService> logger)
     {
         _userManager = userManager;
         _dbContext = dbContext;
         _tokenService = tokenService;
-        _emailService = emailService;
+        _notificationService = notificationService;
         _appUrlSettings = appUrlOptions.Value;
         _logger = logger;
     }
@@ -157,8 +158,11 @@ public class AuthService : IAuthService
                       $"?email={Uri.EscapeDataString(user.Email!)}" +
                       $"&token={Uri.EscapeDataString(resetToken)}";
 
-        await _emailService.SendAsync(user.Email!, "Reset your ShopSphere password",
-            $"Click this link to reset your password: {link}");
+        // Put the email in the queue. A background job sends it (the API does not wait).
+        await _notificationService.QueueEmailAsync(NotificationType.PasswordReset, user.Email!,
+            "Reset your ShopSphere password",
+            $"Click this link to reset your password (valid for 1 hour): {link}",
+            user.Id);
     }
 
     // ---------------- RESET PASSWORD ----------------

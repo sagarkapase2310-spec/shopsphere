@@ -14,10 +14,12 @@ namespace ShopSphere.API.Controllers;
 public class AdminController : ControllerBase
 {
     private readonly IUserService _userService;
+    private readonly INotificationService _notificationService;
 
-    public AdminController(IUserService userService)
+    public AdminController(IUserService userService, INotificationService notificationService)
     {
         _userService = userService;
+        _notificationService = notificationService;
     }
 
     // GET /api/admin/ping
@@ -28,12 +30,12 @@ public class AdminController : ControllerBase
         return Ok(new { message = $"Hello {User.Identity?.Name}, you have admin access." });
     }
 
-    // GET /api/admin/users        (Super Admin only)
+    // GET /api/admin/users?search=ravi&page=1        (Super Admin only)
     [HttpGet("users")]
     [Authorize(Policy = Policies.SuperAdminOnly)]
-    public async Task<IActionResult> GetUsers()
+    public async Task<IActionResult> GetUsers(string? search, int page = 1, int pageSize = 20)
     {
-        var users = await _userService.GetAllUsersAsync();
+        var users = await _userService.GetAllUsersAsync(search, page, pageSize);
         return Ok(users);
     }
 
@@ -49,5 +51,51 @@ public class AdminController : ControllerBase
         }
 
         return Ok(result.Data);
+    }
+
+    // ================= Notifications =================
+
+    // GET /api/admin/notifications?status=Failed&page=1
+    [HttpGet("notifications")]
+    public async Task<IActionResult> GetNotifications(string? status, int page = 1, int pageSize = 20)
+    {
+        var result = await _notificationService.GetNotificationsAsync(status, page, pageSize);
+        return Ok(result);
+    }
+
+    // POST /api/admin/notifications/5/resend
+    [HttpPost("notifications/{id:int}/resend")]
+    public async Task<IActionResult> ResendNotification(int id)
+    {
+        var result = await _notificationService.ResendAsync(id);
+        if (!result.Succeeded)
+        {
+            return BadRequest(new { message = result.Errors[0] });
+        }
+
+        return Ok(new { message = "Email put in the queue again." });
+    }
+
+    // ================= Hangfire dashboard access =================
+
+    // POST /api/admin/hangfire-access
+    // Copies the admin's JWT into a short HttpOnly cookie that is sent only to /hangfire.
+    // Then the React app opens http://localhost:5031/hangfire in a new tab.
+    [HttpPost("hangfire-access")]
+    public IActionResult GetHangfireAccess()
+    {
+        string authHeader = Request.Headers.Authorization.ToString();
+        string token = authHeader.StartsWith("Bearer ") ? authHeader.Substring("Bearer ".Length) : string.Empty;
+
+        Response.Cookies.Append(HangfireDashboardAuthFilter.CookieName, token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            Path = "/hangfire",
+            Expires = DateTimeOffset.UtcNow.AddMinutes(15)   // same as the access token
+        });
+
+        return Ok(new { url = "/hangfire" });
     }
 }

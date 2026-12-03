@@ -1,6 +1,6 @@
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/useAuth';
-import { STAFF_ROLES } from '../types/auth';
+import { ROLES, STAFF_ROLES } from '../types/auth';
 
 // Worked out once, outside the component.
 const currentYear = new Date().getFullYear();
@@ -25,6 +25,10 @@ function CustomerLayout() {
 
           {/* Show the Admin link only to staff. (The backend still checks the role.) */}
           {hasRole(...STAFF_ROLES) && <Link to="/admin">Admin</Link>}
+
+          {/* Only customers have a cart. */}
+          {hasRole(ROLES.Customer) && <Link to="/cart">🛒 Cart</Link>}
+          {hasRole(ROLES.Customer) && <Link to="/orders">My orders</Link>}
 
           {isLoggedIn ? (
             <>
