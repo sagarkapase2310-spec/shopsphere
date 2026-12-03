@@ -20,9 +20,9 @@
 
 > Update this section after every finished step. A new session should read this first.
 
-**Current phase:** Microservices migration – M0 (setup)
-**Current step:** Waiting for user: install Docker Desktop, commit Phases 2–10 on `main`, create branch `microservices`. Then Claude writes M0. (Phase 10 code done – user testing.) Next: Phase 11 (Docker, CI/CD, Azure) is done by the user, Claude only guides. CI/CD and deployment: user does it alone (Claude guides only when asked)
-**Last updated:** 2026-12-02
+**Current phase:** Microservices migration – M0 to M5 code done
+**Current step:** All microservices phases written by Claude on branch `microservices` (not committed yet) – user to run, test and debug. How to run: `microservices/README.md`. Phase 11 (Docker, CI/CD, Azure) is still the user's. Next: Phase 11 (Docker, CI/CD, Azure) is done by the user, Claude only guides. CI/CD and deployment: user does it alone (Claude guides only when asked)
+**Last updated:** 2026-12-03
 
 | Phase | Status |
 |---|---|
@@ -46,12 +46,12 @@ Decisions: RabbitMQ in **Docker Desktop**; library **RabbitMQ.Client** (official
 
 | Phase | What | Status |
 |---|---|---|
-| M0 – Setup | RabbitMQ in Docker, `ShopSphere.Contracts` (event classes), API Gateway (one URL for React) | ⬜ Not started |
-| M1 – Notification Service | Monolith publishes events, new service sends emails; retry + dead-letter queue | ⬜ Not started |
-| M2 – Identity Service | Login/JWT/users move out, own DB; others only validate token | ⬜ Not started |
-| M3 – Catalog Service | Products, categories, stock, own DB | ⬜ Not started |
-| M4 – Order Service + Saga | Cart/orders; OrderPlaced → StockReserved → Payment → Confirmed, or undo | ⬜ Not started |
-| M5 – Payment Service | Payments + webhook, outbox pattern; remove old monolith | ⬜ Not started |
+| M0 – Setup | RabbitMQ in Docker, `ShopSphere.Contracts` (event classes), API Gateway (one URL for React) | 🟢 Code done – user testing |
+| M1 – Notification Service | Listens to events, sends emails; retry queue (10 s × 3) + dead-letter queue | 🟢 Code done – user testing |
+| M2 – Identity Service | Login/JWT/users move out, own DB; others only validate token | 🟢 Code done – user testing |
+| M3 – Catalog Service | Products, categories, stock, own DB | 🟢 Code done – user testing |
+| M4 – Order Service + Saga | Cart/orders; OrderPlaced → StockReserved → Payment → Confirmed, or undo | 🟢 Code done – user testing |
+| M5 – Payment Service | Payments + webhook, outbox pattern (monolith kept in `src/` for comparison) | 🟢 Code done – user testing |
 
 **Done log**
 
@@ -86,6 +86,8 @@ Decisions: RabbitMQ in **Docker Desktop**; library **RabbitMQ.Client** (official
 | 2026-12-02 | Phase 8 frontend: dashboard with stat cards, monthly sales bar chart (plain HTML/CSS, hover tooltip, "Show as table"), best sellers, low stock; Reports page (type, dates, day/month, totals row, Export CSV via blob download). Build + lint clean |
 | 2026-12-02 | Phase 9: product list cache (`CatalogCache` version key, 60 s, bumped on product/category/stock change), dashboard + sales report queries rewritten, covering indexes (Orders (Status, CreatedAt) INCLUDE Total/Discount, Orders CreatedAt, OrderItems OrderId INCLUDE product columns) — migration `AddPerformanceIndexes`, Brotli/Gzip response compression, rate limiting (global 600/min per IP, `auth` policy 10/min on login/register/forgot/reset, webhook excluded, 429 JSON), paging for `GET /api/orders` and `GET /api/admin/users` (+ search; N+1 roles query removed), AsNoTracking. React: My orders + Users pages paged. Perf tool `tools/perf/` (measure.py, seed-perf-data.sql, README). Before/after table filled in section Phase 9. Tested: price change shows in cached list at once, 11th login in a minute = 429, webhook never 429, compression `br`, integration tests 3/3 |
 | 2026-12-02 | Phase 10: unit tests (xUnit + Moq + SQLite in-memory via `TestDb`/`SqliteAppDbContext`): validators, order status rules, Product/Cart/Inventory/Order/Payment services — 47 passing in ~5 s. Integration tests: `ApiFixture` = `WebApplicationFactory<Program>` on DB `ShopSphereDb_ApiTests` (settings via env vars, rate limits raised), Auth/Product/Order+Payment API tests + existing concurrency tests — 15 passing, stable over 3 runs. `public partial class Program` added. `SHOPSPHERE_TEST_DB` now takes `{db}`. Frontend: Vitest 5.1.2 + React Testing Library + jsdom, `npm test` — 24 passing (format, getErrorMessage, Pagination, StatusBadge, ProtectedRoute, LoginPage). Build + lint clean. `TESTING.md` added |
+| 2026-12-03 | Setup by Claude (user asked): Phases 2–10 committed + pushed on `main` (22aeb46), branch `microservices` created + pushed. Docker Desktop installed, RabbitMQ 3-management via `microservices/docker-compose.yml` |
+| 2026-12-03 | Microservices M0–M5 (Claude, branch `microservices`, folder `microservices/`): BuildingBlocks (Contracts events + routing keys, RabbitMQ.Client 7.1.2 connection, Outbox + publisher confirms, Inbox `ProcessedMessages`, consumer base with `.retry` (TTL 10 s) and `.dead` queues), YARP 2.3.0 gateway :5000 (CORS, rate limits, compression, `/api/health` of all services), Identity :5101, Catalog :5102, Order :5103 (saga + BackgroundService workers instead of Hangfire), Payment :5104, Notification :5105. 5 databases `ShopSphere_<Name>Db`, shared user-secrets id `shopsphere-microservices`. Monolith data copied with `tools/copy-monolith-data.sql` (same ids, logins still work). React: `.env` → gateway, order page waits for stock check / confirmation, Notifications page links to RabbitMQ dashboard. `tools/smoke-test.py`: 33/33 checks pass; frontend 24 tests + lint + build OK |
 
 **Decisions**
 

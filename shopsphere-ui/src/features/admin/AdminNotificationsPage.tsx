@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getHangfireAccess, getNotifications, resendNotification } from '../../api/notificationApi';
+import { getNotifications, resendNotification } from '../../api/notificationApi';
 import type { NotificationItem } from '../../api/notificationApi';
 import type { PagedResult } from '../../types/catalog';
 import { formatDate } from '../../utils/format';
@@ -39,16 +39,10 @@ function AdminNotificationsPage() {
     }
   }
 
-  async function openJobDashboard() {
-    setError('');
-    try {
-      // 1. Ask the API for a short "dashboard" cookie (we are an admin).
-      await getHangfireAccess();
-      // 2. Open the Hangfire dashboard of the API in a new tab.
-      window.open(`${import.meta.env.VITE_API_BASE_URL}/hangfire`, '_blank');
-    } catch (err) {
-      setError(getErrorMessage(err));
-    }
+  // Microservices: Hangfire is gone. Emails come from RabbitMQ messages.
+  // The RabbitMQ dashboard shows the queues (login guest / guest on your PC).
+  function openQueueDashboard() {
+    window.open(import.meta.env.VITE_RABBITMQ_DASHBOARD_URL || 'http://localhost:15672', '_blank');
   }
 
   function statusBadge(value: string) {
@@ -61,10 +55,10 @@ function AdminNotificationsPage() {
     <div>
       <div className="page-header">
         <h1>Notifications</h1>
-        <Button variant="secondary" onClick={openJobDashboard}>Open job dashboard (Hangfire)</Button>
+        <Button variant="secondary" onClick={openQueueDashboard}>Open queue dashboard (RabbitMQ)</Button>
       </div>
       <p className="hint">
-        Emails are sent in the background. A failed email is retried 3 times (after 10s, 30s and 60s).
+        Emails are sent by the Notification service when it receives an event from RabbitMQ. A failed email is retried 3 times (every 10 s), then it goes to the queue notification-service.dead.
       </p>
 
       {error && <ErrorMessage message={error} />}

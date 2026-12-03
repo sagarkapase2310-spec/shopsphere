@@ -1,0 +1,19 @@
+# RabbitMQ for local development.
+#   docker compose up -d      -> start
+#   docker compose down       -> stop (the messages stay in the "rabbitmq-data" volume)
+#
+# 5672  = port for our .NET services (AMQP protocol)
+# 15672 = web dashboard  http://localhost:15672   login: guest / guest
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: shopsphere-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    restart: unless-stopped
+
+volumes:
+  rabbitmq-data:

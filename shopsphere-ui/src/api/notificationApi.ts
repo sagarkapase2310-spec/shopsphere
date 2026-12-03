@@ -26,8 +26,3 @@ export async function getNotifications(status: string, page: number): Promise<Pa
 export async function resendNotification(id: number): Promise<void> {
   await apiClient.post(`/api/admin/notifications/${id}/resend`);
 }
-
-// Puts a short cookie in the browser so the Hangfire dashboard knows we are an admin.
-export async function getHangfireAccess(): Promise<void> {
-  await apiClient.post('/api/admin/hangfire-access');
-}

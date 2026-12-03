@@ -54,6 +54,8 @@ export interface OrderDetails {
   id: number;
   orderNumber: string;
   status: string;
+  // Microservices: "Waiting" (Catalog is reserving the stock), "Reserved" or "Failed"
+  stockStatus: string;
   createdAt: string;
   customerName: string;
   customerEmail: string;

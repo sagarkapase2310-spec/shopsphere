@@ -494,3 +494,6 @@ perf-*.json
 
 # Local test logins (never push)
 CREDENTIALS.local.md
+
+# Microservices: uploaded product images of the Catalog service
+microservices/Services/Catalog/ShopSphere.Catalog.API/wwwroot/uploads/

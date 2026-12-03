@@ -40,6 +40,35 @@ function OrderDetailsPage() {
       .finally(() => setLoading(false));
   }, [id]);
 
+  // MICROSERVICES: some changes happen a moment LATER, in another service:
+  //  - the Catalog service reserves the stock after the order is placed (stockStatus "Waiting" -> "Reserved"),
+  //  - the Order service confirms the order after the Payment service says "paid" (an event through RabbitMQ).
+  // While we wait for one of these, we ask the backend again every second.
+  useEffect(() => {
+    if (!order) {
+      return;
+    }
+
+    const paidOrCod = payments.some(
+      (p) => p.status === 'Succeeded' || (p.method === 'CashOnDelivery' && p.status === 'Pending'),
+    );
+    const waiting = order.stockStatus === 'Waiting' || (order.status === 'Pending' && paidOrCod);
+    if (!waiting) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      Promise.all([getOrder(Number(id)), getOrderPayments(Number(id))])
+        .then(([orderData, paymentData]) => {
+          setOrder(orderData);
+          setPayments(paymentData);
+        })
+        .catch((err) => setError(getErrorMessage(err)));
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [order, payments, id]);
+
   async function reload() {
     const [orderData, paymentData] = await Promise.all([getOrder(Number(id)), getOrderPayments(Number(id))]);
     setOrder(orderData);
@@ -52,7 +81,7 @@ function OrderDetailsPage() {
     try {
       await initiatePayment(Number(id), 'CashOnDelivery');
       await reload();
-      setMessage('Cash on Delivery selected. Your order is confirmed.');
+      setMessage('Cash on Delivery selected. Your order will be confirmed in a moment.');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -102,17 +131,29 @@ function OrderDetailsPage() {
     );
   }
 
-  // The order can be paid only while it is Pending.
-  const needsPayment = order.status === 'Pending';
   const lastPayment = payments.length > 0 ? payments[payments.length - 1] : null;
   const hasPaidOnline = payments.some((p) => p.method === 'Online' && p.status === 'Succeeded');
+  const hasOpenPayment = payments.some(
+    (p) => p.status === 'Succeeded' || (p.method === 'CashOnDelivery' && p.status === 'Pending'),
+  );
+
+  // Stock is still being checked by the Catalog service.
+  const checkingStock = order.stockStatus === 'Waiting';
+  // Paid (or COD chosen), the Order service will confirm it in a moment.
+  const confirming = order.status === 'Pending' && hasOpenPayment;
+  // The order can be paid only while it is Pending AND the stock is reserved.
+  const needsPayment = order.status === 'Pending' && order.stockStatus === 'Reserved' && !hasOpenPayment;
 
   return (
     <div>
       <Link to="/orders">← My orders</Link>
 
-      {pageState?.justPlaced && !message && needsPayment && (
-        <SuccessMessage message={`Thank you! Your order ${order.orderNumber} has been placed. Please choose how to pay.`} />
+      {pageState?.justPlaced && !message && order.status === 'Pending' && !hasOpenPayment && (
+        <SuccessMessage message={`Thank you! Your order ${order.orderNumber} has been placed.`} />
+      )}
+
+      {order.stockStatus === 'Failed' && (
+        <ErrorMessage message="Sorry, some items were out of stock, so this order was cancelled. You were not charged." />
       )}
 
       {/* Result after coming back from the payment page. It is read from the backend, not from the bank page. */}
@@ -131,6 +172,20 @@ function OrderDetailsPage() {
         <StatusBadge status={order.status} />
       </div>
       <p className="hint">Placed on {formatDate(order.createdAt)}</p>
+
+      {checkingStock && (
+        <div className="card form-card">
+          <h3>Checking stock...</h3>
+          <p className="hint">We are reserving your items. This takes a second.</p>
+        </div>
+      )}
+
+      {confirming && (
+        <div className="card form-card">
+          <h3>Confirming your order...</h3>
+          <p className="hint">Payment choice received. Your order will be confirmed in a moment.</p>
+        </div>
+      )}
 
       {/* ----- Payment choice ----- */}
       {needsPayment && (
